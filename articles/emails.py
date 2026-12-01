@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
+from django.urls import reverse
 
 
 def send_moderation_result(request, post):
@@ -9,7 +10,8 @@ def send_moderation_result(request, post):
     context = {
         'post': post,
         'user': post.author,
-        'link': request.build_absolute_uri('articles:post', args=(post.id,)),
+        'link': request.build_absolute_uri(reverse('articles:post',
+                                                   args=[post.id])),
     }
     send_mail(
         subject='Ваш пост опубликован'
