@@ -1,6 +1,5 @@
 from django.contrib.auth.models import User
-from django.contrib.messages.context_processors import messages
-from django.core.signals import request_started
+from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.utils import timezone
@@ -32,7 +31,7 @@ def home(request):
     own_posts = bool(author) and str(request.user.pk) == author
 
     posts = (Post.objects.all() if own_posts else
-             Post.objects.published).order_by(
+             Post.objects.published()).order_by(
         '-date_created')
     hidden_authors = HiddenAuthor.objects.filter(
         user=request.user).values_list('author', flat=True)
@@ -322,7 +321,7 @@ def moderation_approve(request, pk):
 @user_passes_test(is_moderator, login_url='users:sign_in')
 def moderation_reject(request, pk):
     post_data = get_object_or_404(Post, pk=pk)
-    note = request.POST.get('note').strip()
+    note = request.POST.get('note','').strip()
     if not note:
         messages.error(request,'Укажите причину отказа')
         return _back(request)

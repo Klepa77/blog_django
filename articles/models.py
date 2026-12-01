@@ -37,9 +37,10 @@ class Post(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices,
                               default=Status.PENDING, db_index=True)
     moderation_note = models.TextField(blank=True)
-    moderated_by = models.ForeignKey(User, on_delete=models.CASCADE,
-                                     related_name="posts")
-    moderated_at = models.DateTimeField(auto_now_add=True)
+    moderated_by = models.ForeignKey(User, on_delete=models.SET_NULL,
+                                     related_name="moderated_posts", null=True,
+                                     blank=True)
+    moderated_at = models.DateTimeField(null=True, blank=True)
     objects = PostQuerySet.as_manager()
 
     @property

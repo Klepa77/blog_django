@@ -1,0 +1,38 @@
+{# Кнопки модератора: одобрить / отклонить с причиной #}
+<div class="flex flex-col sm:flex-row gap-3" data-moderation>
+    <form method="post" action="{% url 'articles:moderation_approve' post.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit"
+                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl
+                       bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            </svg>
+            Опубликовать
+        </button>
+    </form>
+
+    <details class="flex-1 group">
+        <summary class="list-none cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl
+                        border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+            Отклонить
+        </summary>
+        <form method="post" action="{% url 'articles:moderation_reject' post.pk %}" class="mt-3 space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            <textarea name="note" rows="3" required
+                      placeholder="Причина — её увидит автор"
+                      class="w-full bg-slate-900/60 border border-white/10 rounded-xl px-4 py-3
+                             text-sm text-slate-100 placeholder-slate-500
+                             focus:outline-none focus:border-red-500"></textarea>
+            <button type="submit"
+                    class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-medium transition-colors">
+                Отклонить пост
+            </button>
+        </form>
+    </details>
+</div>
