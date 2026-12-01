@@ -1,0 +1,15 @@
+{# Бейдж статуса на карточке поста (виден автору в «Мои посты») #}
+{% if post.status == 'pending' %}
+<span class="absolute top-3 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full
+             bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs">
+    <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+    На модерации
+</span>
+{% elif post.status == 'rejected' %}
+<span class="absolute top-3 right-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-full
+             bg-red-500/15 border border-red-500/30 text-red-300 text-xs"
+      title="{{ post.moderation_note }}">
+    <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>
+    Отклонён
+</span>
+{% endif %}

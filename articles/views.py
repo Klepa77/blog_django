@@ -11,6 +11,8 @@ from articles.models import *
 from django.db.models import Q, F, Count
 from django.http import HttpResponse, JsonResponse, Http404
 from django.core.paginator import Paginator
+
+from .emails import send_moderation_result
 from .utils import increment_views
 
 
@@ -313,7 +315,7 @@ def moderation_approve(request, pk):
     post_data.moderated_at = timezone.now()
     post_data.save(update_fields=['moderation_note', 'moderated_by',
                                   'moderated_at', 'status'])
-    # Вызвать функцию оповещения автора по почте,
+    send_moderation_result(request,post_data)
     messages.success(request, f'{post_data.title} опубликован')
     return _back(request)
 
@@ -332,6 +334,6 @@ def moderation_reject(request, pk):
     post_data.moderated_at = timezone.now()
     post_data.save(update_fields=['moderation_note', 'moderated_by',
                                   'moderated_at', 'status'])
-    # Вызвать функцию оповещения автора по почте,
+    send_moderation_result(request,post_data)
     messages.success(request, f'{post_data.title} отклонен')
     return _back(request)
