@@ -32,6 +32,8 @@ def sign_in(request):
     if form.is_valid():
         user = form.get_user()
         login(request, user, backend=AUTH_BACKEND)
+        if user.is_staff:
+            return redirect('articles:moderator_dashboard')
         return redirect('articles:home')
     return render(request, 'sign_in.html', {'form': form})
 

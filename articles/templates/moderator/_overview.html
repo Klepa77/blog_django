@@ -1,0 +1,147 @@
+{% load humanize %}
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+
+    <a href="?tab=queue"
+       class="group bg-slate-800/60 border border-white/[0.08] rounded-2xl p-5
+              hover:border-amber-500/30 transition-colors">
+        <p class="text-sm text-slate-400">В очереди</p>
+        <p class="text-3xl font-semibold mt-1 {% if stats.pending %}text-amber-300{% else %}text-slate-500{% endif %}">
+            {{ stats.pending }}
+        </p>
+        <p class="text-xs text-slate-500 mt-2">
+            {% if stats.oldest_pending %}самый старый ждёт {{ stats.oldest_pending|timesince }}
+            {% else %}новых постов нет{% endif %}
+        </p>
+    </a>
+
+    <div class="bg-slate-800/60 border border-white/[0.08] rounded-2xl p-5">
+        <p class="text-sm text-slate-400">Опубликовано мной</p>
+        <p class="text-3xl font-semibold text-emerald-300 mt-1">{{ stats.approved_week }}</p>
+        <p class="text-xs text-slate-500 mt-2">за 7 дней</p>
+    </div>
+
+    <div class="bg-slate-800/60 border border-white/[0.08] rounded-2xl p-5">
+        <p class="text-sm text-slate-400">Отклонено мной</p>
+        <p class="text-3xl font-semibold text-red-300 mt-1">{{ stats.rejected_week }}</p>
+        <p class="text-xs text-slate-500 mt-2">за 7 дней</p>
+    </div>
+
+    <a href="?tab=users"
+       class="bg-slate-800/60 border border-white/[0.08] rounded-2xl p-5
+              hover:border-indigo-500/30 transition-colors">
+        <p class="text-sm text-slate-400">Новых пользователей</p>
+        <p class="text-3xl font-semibold text-slate-100 mt-1">{{ stats.new_users_week }}</p>
+        <p class="text-xs text-slate-500 mt-2">за 7 дней</p>
+    </a>
+</div>
+
+<div class="grid lg:grid-cols-5 gap-6">
+
+    <section class="lg:col-span-3 bg-slate-800/60 border border-white/[0.08] rounded-2xl p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <h2 class="text-sm font-medium text-slate-300">Мои решения за 7 дней</h2>
+            <div class="flex items-center gap-4 text-xs text-slate-400">
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Опубликовано
+                </span>
+                <span class="inline-flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-sm bg-red-500"></span>Отклонено
+                </span>
+            </div>
+        </div>
+
+        <div class="relative">
+            <div class="flex items-end gap-3 h-44">
+                {% for d in week_chart %}
+                <div class="flex-1 flex flex-col items-center gap-2 h-full">
+                    <div class="relative w-full flex-1 flex flex-col justify-end"
+                         title="{{ d.date|date:'j E' }}: опубликовано {{ d.approved }}, отклонено {{ d.rejected }}">
+                        {% if d.rejected %}
+                        <div class="w-full bg-red-500/80 rounded-t-md {% if not d.approved %}rounded-b-md{% endif %}"
+                             style="height: {{ d.rejected_pct }}%"></div>
+                        {% endif %}
+                        {% if d.approved %}
+                        <div class="w-full bg-emerald-500/80 rounded-b-md {% if not d.rejected %}rounded-t-md{% endif %}"
+                             style="height: {{ d.approved_pct }}%"></div>
+                        {% endif %}
+                        {% if not d.approved and not d.rejected %}
+                        <div class="w-full h-1 rounded-full bg-white/[0.06]"></div>
+                        {% endif %}
+                    </div>
+                    <span class="text-xs {% if d.is_today %}text-slate-200 font-medium{% else %}text-slate-500{% endif %}">
+                        {{ d.day }}
+                    </span>
+                </div>
+                {% endfor %}
+            </div>
+
+            {% if chart_empty %}
+            <div class="absolute inset-0 bottom-6 flex items-center justify-center">
+                <p class="text-sm text-slate-500">За неделю решений пока нет</p>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="lg:col-span-2 bg-slate-800/60 border border-white/[0.08] rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-medium text-slate-300">Ждут дольше всего</h2>
+            <a href="{% url 'articles:moderation' %}" class="text-xs text-indigo-400 hover:text-indigo-300">Вся очередь →</a>
+        </div>
+        <ul class="divide-y divide-white/[0.06]">
+            {% for post in waiting_longest %}
+            <li class="py-3 first:pt-0 last:pb-0">
+                <a href="{% url 'articles:post' post.pk %}"
+                   class="block text-sm text-slate-200 hover:text-indigo-300 truncate transition-colors">{{ post.title }}</a>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    {{ post.author.username }} · ждёт {{ post.date_created|timesince }}
+                </p>
+            </li>
+            {% empty %}
+            <li class="py-6 text-center text-sm text-slate-500">Очередь пуста</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section class="lg:col-span-3 bg-slate-800/60 border border-white/[0.08] rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-medium text-slate-300">Последние решения</h2>
+            <a href="?tab=history" class="text-xs text-indigo-400 hover:text-indigo-300">История →</a>
+        </div>
+        <ul class="divide-y divide-white/[0.06]">
+            {% for item in recent_decisions %}
+            <li class="py-3 first:pt-0 last:pb-0 flex items-center gap-3">
+                {% include "moderator/_status_badge.html" with status=item.status %}
+                <a href="{% url 'articles:post' item.pk %}"
+                   class="text-sm text-slate-200 hover:text-indigo-300 truncate flex-1 transition-colors">{{ item.title }}</a>
+                <span class="text-xs text-slate-500 whitespace-nowrap">
+                    {% if item.moderated_by %}{{ item.moderated_by.username }} · {% endif %}{{ item.moderated_at|naturaltime }}
+                </span>
+            </li>
+            {% empty %}
+            <li class="py-6 text-center text-sm text-slate-500">Решений ещё не было</li>
+            {% endfor %}
+        </ul>
+    </section>
+
+    <section class="lg:col-span-2 bg-slate-800/60 border border-white/[0.08] rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-medium text-slate-300">
+                Открытые жалобы
+                <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300/80 text-[10px] align-middle">заглушка</span>
+            </h2>
+            <a href="?tab=reports" class="text-xs text-indigo-400 hover:text-indigo-300">Все →</a>
+        </div>
+        <ul class="divide-y divide-white/[0.06]">
+            {% for r in reports %}
+            <li class="py-3 first:pt-0 last:pb-0">
+                <p class="text-sm text-slate-200">{{ r.reason }}</p>
+                <p class="text-xs text-slate-500 mt-0.5 truncate">
+                    {% if r.kind == 'comment' %}Комментарий{% else %}Пост{% endif %} · {{ r.target }}
+                </p>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+</div>

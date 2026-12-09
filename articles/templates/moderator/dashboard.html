@@ -1,0 +1,81 @@
+{% extends "layout.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6">
+        <div>
+            <p class="text-xs font-medium tracking-wider text-indigo-400 uppercase mb-1">Модерация</p>
+            <h1 class="text-2xl font-semibold text-slate-100">Кабинет модератора</h1>
+            <p class="text-slate-400 text-sm mt-1">
+                {{ user.username }} ·
+                {% if stats.oldest_pending %}самый старый пост ждёт {{ stats.oldest_pending|timesince }}
+                {% else %}очередь пуста{% endif %}
+            </p>
+        </div>
+        {% if is_stub %}
+        <span class="self-start sm:self-auto inline-flex items-center gap-2 px-3 py-1 rounded-full
+                     bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+            Вкладка на заглушках
+        </span>
+        {% endif %}
+    </div>
+
+    <nav class="flex gap-1 overflow-x-auto border-b border-white/[0.08] mb-8 -mx-4 px-4 sm:mx-0 sm:px-0">
+        {% for key, title, count in tabs %}
+        <a href="?tab={{ key }}"
+           class="relative inline-flex items-center gap-2 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors
+                  {% if key == tab %}text-slate-100{% else %}text-slate-400 hover:text-slate-200{% endif %}">
+            {{ title }}
+            {% if count %}
+            <span class="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-xs font-medium text-center
+                         {% if key == 'reports' %}bg-red-500/20 text-red-300{% else %}bg-amber-500/20 text-amber-300{% endif %}">
+                {{ count }}
+            </span>
+            {% endif %}
+            {% if key == tab %}
+            <span class="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-indigo-500"></span>
+            {% endif %}
+        </a>
+        {% endfor %}
+    </nav>
+
+    {% if tab == 'overview' %}{% include "moderator/_overview.html" %}
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+    document.querySelectorAll('[data-stub]').forEach(el =>
+        el.addEventListener('click', e => e.preventDefault()))
+
+    ;(function () {
+        const all = document.getElementById('select-all')
+        const boxes = document.querySelectorAll('[data-select]')
+        const bar = document.getElementById('bulk-bar')
+        const counter = document.getElementById('bulk-count')
+        if (!all || !bar) return
+        const update = () => {
+            const n = [...boxes].filter(b => b.checked).length
+            counter.textContent = n
+            bar.classList.toggle('hidden', n === 0)
+            all.checked = n === boxes.length
+            all.indeterminate = n > 0 && n < boxes.length
+        }
+        all.addEventListener('change', () => { boxes.forEach(b => b.checked = all.checked); update() })
+        boxes.forEach(b => b.addEventListener('change', update))
+    })();
+
+    document.querySelectorAll('[data-reason]').forEach(btn =>
+        btn.addEventListener('click', () => {
+            const ta = btn.closest('form').querySelector('textarea')
+            ta.value = btn.dataset.reason
+            ta.focus()
+        }))
+</script>
+{% endblock %}

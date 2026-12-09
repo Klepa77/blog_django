@@ -1,12 +1,15 @@
+import datetime
+
 from django.contrib.auth.models import User
 from django.contrib import messages
+from django.db.models.functions import TruncDate
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from articles import forms
+from articles import forms, moderator_stub
 from articles.models import *
 from django.db.models import Q, F, Count
 from django.http import HttpResponse, JsonResponse, Http404
@@ -295,8 +298,6 @@ def _back(request):
     return redirect('articles:moderation')
 
 
-
-
 @user_passes_test(is_moderator, login_url='users:sign_in')
 def moderation(request):
     posts = (Post.objects.pending()
@@ -315,17 +316,18 @@ def moderation_approve(request, pk):
     post_data.moderated_at = timezone.now()
     post_data.save(update_fields=['moderation_note', 'moderated_by',
                                   'moderated_at', 'status'])
-    send_moderation_result(request,post_data)
+    send_moderation_result(request, post_data)
     messages.success(request, f'{post_data.title} опубликован')
     return _back(request)
+
 
 @require_POST
 @user_passes_test(is_moderator, login_url='users:sign_in')
 def moderation_reject(request, pk):
     post_data = get_object_or_404(Post, pk=pk)
-    note = request.POST.get('note','').strip()
+    note = request.POST.get('note', '').strip()
     if not note:
-        messages.error(request,'Укажите причину отказа')
+        messages.error(request, 'Укажите причину отказа')
         return _back(request)
 
     post_data.status = Post.Status.REJECTED
@@ -334,6 +336,105 @@ def moderation_reject(request, pk):
     post_data.moderated_at = timezone.now()
     post_data.save(update_fields=['moderation_note', 'moderated_by',
                                   'moderated_at', 'status'])
-    send_moderation_result(request,post_data)
+    send_moderation_result(request, post_data)
     messages.success(request, f'{post_data.title} отклонен')
     return _back(request)
+
+
+MODERATOR_TABS = [
+    ('overview', 'Обзор'),
+    ('queue', 'Очередь'),
+    ('history', 'История'),
+    ('comments', 'Комментарии'),
+    ('users', 'Пользователи'),
+    ('reports', 'Жалобы'),
+
+]
+STUB_TABS = {'reports'}
+WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+
+
+def _overview_context(moderator):
+    now = timezone.now()
+    week_ago = now - datetime.timedelta(days=7)
+    pending = Post.objects.pending()
+
+    my_week = Post.objects.filter(moderated_by=moderator,
+                                  moderated_at__gte=week_ago)
+    oldest = pending.order_by('date_created').values_list('date_created',
+                                                          flat=True).first()
+    stats = {
+        'pending': pending.count(),
+        'approved_week': my_week.filter(status=Post.Status.PUBLISHED).count(),
+        'rejected_week': my_week.filter(status=Post.Status.REJECTED).count(),
+        'oldest_pending': oldest,
+        'new_users_week': User.objects.filter(
+            date_joined__gte=week_ago).count(),
+    }
+
+    today = timezone.localdate()
+    first_day = today - datetime.timedelta(days=6)
+    rows = (my_week.filter(moderated_at__date__gte=first_day)
+    .annotate(day=TruncDate('moderated_at'))
+    .values('day')
+    .annotate(
+        approved=Count('pk', filter=Q(status=Post.Status.PUBLISHED)),
+        rejected=Count('pk', filter=Q(status=Post.Status.REJECTED)),
+    ))
+
+    by_day = {r['day']: r for r in rows}
+    peak = max([r['approved'] + r['rejected'] for r in by_day.values()] or [
+        0]) or 1
+    week_chart = []
+    for i in range(7):
+        d = first_day + datetime.timedelta(days=i)
+        approved = by_day.get(d, {}).get('approved', 0)
+        rejected = by_day.get(d, {}).get('rejected', 0)
+        week_chart.append({
+            'day': WEEKDAYS[d.weekday()],
+            'date': d,
+            'is_today': d == today,
+            'approved': approved,
+            'rejected': rejected,
+            'approved_pct': round(approved / peak * 100),
+            'rejected_pct': round(rejected / peak * 100),
+        })
+
+    return {
+        'stats': stats,
+        'week_chart': week_chart,
+        'chart_empty': not by_day,
+        'waiting_longest': pending.select_related('author', ).order_by(
+            'date_created')[:3],
+        'recent_decisions': (
+        Post.objects.exclude(status=Post.Status.PENDING)
+        .filter(moderated_at__isnull=False)
+        .select_related('moderated_by')
+        .order_by('-moderated_at')[:4])
+    }
+def is_moderator(user):
+    return user.is_authenticated and user.is_staff
+
+@user_passes_test(is_moderator, login_url='users:sign_in')
+def moderator_dashboard(request):
+    tab = request.GET.get('tab')
+    if tab not in dict(MODERATOR_TABS):
+        tab = 'overview'
+    context = _overview_context(request.user)
+    reports = moderator_stub.reports()
+    counters = {
+        'queue': context['stats']['pending'],
+        'reports': len(reports),
+    }
+    context.update({
+        'tab':tab,
+        'tabs':[(key,title,counters.get(key)) for key,title in MODERATOR_TABS],
+        'is_stub':tab in STUB_TABS,
+        'reports': reports
+    })
+
+    params = request.GET.copy()
+    params.pop('page', None)
+    context['qs'] = params.urlencode()
+
+    return render(request, 'moderator/dashboard.html', context)

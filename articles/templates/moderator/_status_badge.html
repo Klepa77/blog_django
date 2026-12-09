@@ -1,0 +1,16 @@
+{% if status == 'published' %}
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full whitespace-nowrap
+             bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>Опубликован
+</span>
+{% elif status == 'rejected' %}
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full whitespace-nowrap
+             bg-red-500/15 border border-red-500/30 text-red-300 text-xs">
+    <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>Отклонён
+</span>
+{% else %}
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full whitespace-nowrap
+             bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs">
+    <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>На модерации
+</span>
+{% endif %}
