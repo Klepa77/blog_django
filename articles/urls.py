@@ -26,6 +26,7 @@ urlpatterns=[
     path('moderation/<int:pk>/reject',views.moderation_reject,
          name='moderation_reject'),
     path('moderator/',views.moderator_dashboard,name='moderator_dashboard'),
+    path('moderation/bulk',views.moderation_bulk,name='moderation_bulk'),
 
 
 

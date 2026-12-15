@@ -352,6 +352,8 @@ MODERATOR_TABS = [
 ]
 STUB_TABS = {'reports'}
 WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+REJECT_REASONS = ['Мало текста', 'Реклама', 'Дубликат', 'Не по теме',
+                  'Оформление']
 
 
 def _overview_context(moderator):
@@ -407,13 +409,40 @@ def _overview_context(moderator):
         'waiting_longest': pending.select_related('author', ).order_by(
             'date_created')[:3],
         'recent_decisions': (
-        Post.objects.exclude(status=Post.Status.PENDING)
-        .filter(moderated_at__isnull=False)
-        .select_related('moderated_by')
-        .order_by('-moderated_at')[:4])
+            Post.objects.exclude(status=Post.Status.PENDING)
+            .filter(moderated_at__isnull=False)
+            .select_related('moderated_by')
+            .order_by('-moderated_at')[:4])
     }
+
+
+def queue_context(request):
+    q = request.GET.get('q', '').strip()
+    category = request.GET.get('category', '')
+    order = request.GET.get('order', '')
+
+    posts = Post.objects.pending().select_related('author', 'category')
+    posts = posts.filter(title__icontains=q) if q else posts
+    posts = posts.filter(category=category) if category else posts
+
+    posts = posts.order_by(
+        '-date_created' if order == 'new' else 'date_created')
+
+    return {
+        'queue': Paginator(posts, 10).get_page(request.GET.get('page')),
+        'categories': Category.objects.all(),
+        'reject_reasons': REJECT_REASONS,
+        'filters': {
+            'q': q,
+            'category': category,
+            'order': order,
+        }
+    }
+
+
 def is_moderator(user):
     return user.is_authenticated and user.is_staff
+
 
 @user_passes_test(is_moderator, login_url='users:sign_in')
 def moderator_dashboard(request):
@@ -427,14 +456,63 @@ def moderator_dashboard(request):
         'reports': len(reports),
     }
     context.update({
-        'tab':tab,
-        'tabs':[(key,title,counters.get(key)) for key,title in MODERATOR_TABS],
-        'is_stub':tab in STUB_TABS,
+        'tab': tab,
+        'tabs': [(key, title, counters.get(key)) for key, title in
+                 MODERATOR_TABS],
+        'is_stub': tab in STUB_TABS,
         'reports': reports
     })
+    tab_context = {
+        'queue':queue_context
+    }.get(tab)
+    if tab_context:
+        context.update(tab_context(request))
 
     params = request.GET.copy()
     params.pop('page', None)
     context['qs'] = params.urlencode()
 
     return render(request, 'moderator/dashboard.html', context)
+
+
+def publish(post_data,moderator):
+    post_data.status=Post.Status.PUBLISHED
+    post_data.moderation_note = ''
+    post_data.moderated_by=moderator
+    post_data.moderated_at = timezone.now()
+    post_data.save(update_fields=['moderation_note','status','moderated_by',
+                                  'moderated_at'])
+
+def reject(post_data,moderator,note):
+    post_data.status=Post.Status.REJECTED
+    post_data.moderation_note = note
+    post_data.moderated_by=moderator
+    post_data.moderated_at = timezone.now()
+    post_data.save(update_fields=['moderation_note','status','moderated_by',
+                                  'moderated_at'])
+
+def moderation_bulk(request):
+    ids = request.POST.getlist('ids')
+    action = request.POST.get('action')
+    note = request.POST.get('note').strip()
+    posts = Post.objects.pending().filter(pk__in=ids).select_related('author')
+
+    if not posts:
+        messages.error(request, 'Не выбрано ни одного поста')
+        return _back(request)
+    if action == 'reject' and not note :
+        messages.error(request,'Укажите причину отклонения')
+        return _back(request)
+    if action not in ('approve', 'reject'):
+        return _back(request)
+
+    for post_data in posts:
+        if action == 'approve':
+             publish(post_data,request.user)
+        else:
+             reject(post_data,request.user,note)
+        send_moderation_result(request, post_data)
+
+    done = 'Опубликовано'if action == 'approve' else 'Отклонено'
+    messages.success(request,f'{done}:{len(posts)}')
+    return _back(request)

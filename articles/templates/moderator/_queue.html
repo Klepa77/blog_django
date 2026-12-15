@@ -1,0 +1,147 @@
+{% load humanize %}
+
+<form method="get" class="flex flex-col sm:flex-row gap-3 mb-5">
+    <input type="hidden" name="tab" value="queue">
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Поиск по заголовку"
+           class="flex-1 bg-slate-800/60 border border-white/10 rounded-xl px-4 py-2.5 text-sm
+                  text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+    <select name="category" onchange="this.form.submit()"
+            class="bg-slate-800/60 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300
+                   focus:outline-none focus:border-indigo-500">
+        <option value="">Все категории</option>
+        {% for c in categories %}
+        <option value="{{ c.pk }}" {% if filters.category == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+        {% endfor %}
+    </select>
+    <select name="order" onchange="this.form.submit()"
+            class="bg-slate-800/60 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300
+                   focus:outline-none focus:border-indigo-500">
+        <option value="old" {% if filters.order != 'new' %}selected{% endif %}>Сначала старые</option>
+        <option value="new" {% if filters.order == 'new' %}selected{% endif %}>Сначала новые</option>
+    </select>
+</form>
+
+{% if queue %}
+<form id="bulk-form" method="post" action="{% url 'articles:moderation_bulk' %}"
+      class="flex flex-col gap-3 mb-3 px-1">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="inline-flex items-center gap-2 text-sm text-slate-400 cursor-pointer">
+            <input id="select-all" type="checkbox"
+                   class="w-4 h-4 rounded border-white/20 bg-slate-800 accent-indigo-500">
+            Выбрать всё на странице
+        </label>
+        <div id="bulk-bar" class="hidden flex flex-wrap items-center gap-2">
+            <span class="text-sm text-slate-400">Выбрано: <span id="bulk-count" class="text-slate-200">0</span></span>
+            <button type="submit" name="action" value="approve"
+                    class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm transition-colors">
+                Опубликовать
+            </button>
+            <details class="relative">
+                <summary class="list-none cursor-pointer px-3 py-1.5 rounded-lg border border-red-500/30
+                                text-red-400 hover:bg-red-500/10 text-sm transition-colors">Отклонить…</summary>
+                <div class="absolute right-0 z-10 mt-2 w-72 p-3 space-y-2 rounded-xl
+                            bg-slate-800 border border-white/10 shadow-xl">
+                    <div class="flex flex-wrap gap-1.5">
+                        {% for reason in reject_reasons %}
+                        <button type="button" data-reason="{{ reason }}"
+                                class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300">{{ reason }}</button>
+                        {% endfor %}
+                    </div>
+                    <textarea name="note" rows="2" placeholder="Причина для всех выбранных"
+                              class="w-full bg-slate-900/60 border border-white/10 rounded-lg px-3 py-2
+                                     text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-red-500"></textarea>
+                    <button type="submit" name="action" value="reject"
+                            class="w-full px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm">
+                        Отклонить выбранные
+                    </button>
+                </div>
+            </details>
+        </div>
+    </div>
+</form>
+{% endif %}
+
+<div class="space-y-4">
+    {% for post in queue %}
+    <article class="bg-slate-800/60 border border-white/[0.08] rounded-2xl p-5 sm:p-6">
+        <div class="flex gap-4">
+            <input type="checkbox" name="ids" value="{{ post.pk }}" form="bulk-form" data-select
+                   class="mt-1 w-4 h-4 flex-shrink-0 rounded border-white/20 bg-slate-800 accent-indigo-500">
+
+            <div class="flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 mb-1.5">
+                    <span class="text-slate-300">{{ post.author.username }}</span>
+                    <span>·</span>
+                    <span title="{{ post.date_created }}">ждёт {{ post.date_created|timesince }}</span>
+                    {% if post.category %}
+                    <span>·</span>
+                    <span>{{ post.category.name }}</span>
+                    {% endif %}
+                    {% if post.moderated_at %}
+                    <span class="px-2 py-0.5 rounded-full bg-white/5 text-slate-400">после правки</span>
+                    {% endif %}
+                </div>
+
+                <h3 class="text-base font-semibold text-slate-100 mb-1.5">
+                    <a href="{% url 'articles:post' post.pk %}" class="hover:text-indigo-300 transition-colors">{{ post.title }}</a>
+                </h3>
+                <p class="text-sm text-slate-400 leading-relaxed">{{ post.text|striptags|truncatewords:30 }}</p>
+
+                <div class="flex flex-col sm:flex-row gap-3 mt-4">
+                    <form method="post" action="{% url 'articles:moderation_approve' post.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit"
+                                class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl
+                                       bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            Опубликовать
+                        </button>
+                    </form>
+
+                    <details class="flex-1">
+                        <summary class="list-none cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl
+                                        border border-red-500/30 text-red-400 text-sm hover:bg-red-500/10 transition-colors">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                            </svg>
+                            Отклонить
+                        </summary>
+                        <form method="post" action="{% url 'articles:moderation_reject' post.pk %}" class="mt-3 space-y-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <div class="flex flex-wrap gap-1.5">
+                                {% for reason in reject_reasons %}
+                                <button type="button" data-reason="{{ reason }}"
+                                        class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10
+                                               text-xs text-slate-300 transition-colors">{{ reason }}</button>
+                                {% endfor %}
+                            </div>
+                            <textarea name="note" rows="3" required placeholder="Причина — её увидит автор"
+                                      class="w-full bg-slate-900/60 border border-white/10 rounded-xl px-4 py-3
+                                             text-sm text-slate-100 placeholder-slate-500
+                                             focus:outline-none focus:border-red-500"></textarea>
+                            <button type="submit"
+                                    class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-medium transition-colors">
+                                Отклонить пост
+                            </button>
+                        </form>
+                    </details>
+                </div>
+            </div>
+        </div>
+    </article>
+    {% empty %}
+    <div class="text-center py-20 border border-dashed border-white/10 rounded-2xl">
+        <p class="text-slate-300 font-medium">{% if filters.q or filters.category %}Ничего не найдено{% else %}Очередь пуста{% endif %}</p>
+        <p class="text-slate-500 text-sm mt-1">Новые посты появятся здесь автоматически</p>
+    </div>
+    {% endfor %}
+</div>
+
+{% include "moderator/_pagination.html" with page=queue %}
