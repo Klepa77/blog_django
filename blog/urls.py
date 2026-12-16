@@ -8,6 +8,7 @@ urlpatterns = [
     path('articles/',include(('articles.urls','articles'),namespace='articles')),
     path('users/',include(('users.urls','users'),namespace='users')),
     path('accounts/',include('allauth.urls')),
+    path('moderator/',include(('moderator.urls','moderator'),namespace='moderator')),
 ]
 urlpatterns+= static(settings.STATIC_URL,document_root=settings.STATIC_ROOT)
 urlpatterns+= static(settings.MEDIA_URL,document_root=settings.MEDIA_ROOT)
