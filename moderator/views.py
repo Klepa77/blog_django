@@ -161,6 +161,24 @@ def queue_context(request):
         }
     }
 
+def history_context(request):
+    status = request.GET.get('status', '')
+    posts = (Post.objects.exclude(status=Post.Status.PENDING)
+             .filter(moderated_at__isnull=False)
+             .select_related('moderated_by','author')
+             .order_by('-moderated_at')
+            )
+    if status in (Post.Status.PUBLISHED, Post.Status.REJECTED):
+        posts = posts.filter(status=status)
+    return {
+        'history': Paginator(posts, 10).get_page(request.GET.get('page')),
+        'history_filter': status,
+        'reject_reasons': REJECT_REASONS,
+    }
+
+
+
+
 
 def is_moderator(user):
     return user.is_authenticated and user.is_staff
@@ -185,7 +203,8 @@ def moderator_dashboard(request):
         'reports': reports
     })
     tab_context = {
-        'queue':queue_context
+        'queue':queue_context,
+        'history':history_context,
     }.get(tab)
     if tab_context:
         context.update(tab_context(request))
@@ -238,3 +257,5 @@ def moderation_bulk(request):
     done = 'Опубликовано'if action == 'approve' else 'Отклонено'
     messages.success(request,f'{done}:{len(posts)}')
     return _back(request)
+
+

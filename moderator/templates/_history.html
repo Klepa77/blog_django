@@ -1,0 +1,99 @@
+{% load humanize %}
+
+{# ── Фильтр по решению ─────────────────────────────────────── #}
+<div class="flex flex-wrap gap-2 mb-5">
+    <a href="?tab=history"
+       class="px-3.5 py-1.5 rounded-lg text-sm transition-colors
+              {% if not history_filter %}bg-indigo-500/15 text-indigo-300 border border-indigo-500/30
+              {% else %}text-slate-400 border border-white/10 hover:text-slate-200{% endif %}">Все</a>
+    <a href="?tab=history&status=published"
+       class="px-3.5 py-1.5 rounded-lg text-sm transition-colors
+              {% if history_filter == 'published' %}bg-indigo-500/15 text-indigo-300 border border-indigo-500/30
+              {% else %}text-slate-400 border border-white/10 hover:text-slate-200{% endif %}">Опубликованные</a>
+    <a href="?tab=history&status=rejected"
+       class="px-3.5 py-1.5 rounded-lg text-sm transition-colors
+              {% if history_filter == 'rejected' %}bg-indigo-500/15 text-indigo-300 border border-indigo-500/30
+              {% else %}text-slate-400 border border-white/10 hover:text-slate-200{% endif %}">Отклонённые</a>
+</div>
+
+{% if history %}
+<div class="bg-slate-800/60 border border-white/[0.08] rounded-2xl">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+            <tr class="text-left text-xs text-slate-500 border-b border-white/[0.06]">
+                <th class="px-5 py-3 font-medium">Пост</th>
+                <th class="px-5 py-3 font-medium">Автор</th>
+                <th class="px-5 py-3 font-medium">Решение</th>
+                <th class="px-5 py-3 font-medium">Модератор</th>
+                <th class="px-5 py-3 font-medium">Когда</th>
+                <th class="px-5 py-3 font-medium"></th>
+            </tr>
+            </thead>
+            <tbody class="divide-y divide-white/[0.06]">
+            {% for item in history %}
+            <tr class="hover:bg-white/[0.02] align-top">
+                <td class="px-5 py-3.5 max-w-xs">
+                    <a href="{% url 'articles:post' item.pk %}"
+                       class="text-slate-200 hover:text-indigo-300 truncate block">{{ item.title }}</a>
+                    {% if item.moderation_note %}
+                    <p class="text-xs text-slate-500 mt-0.5 truncate" title="{{ item.moderation_note }}">
+                        Причина: {{ item.moderation_note }}
+                    </p>
+                    {% endif %}
+                </td>
+                <td class="px-5 py-3.5 text-slate-300 whitespace-nowrap">{{ item.author.username }}</td>
+                <td class="px-5 py-3.5">{% include "_status_badge.html" with status=item.status %}</td>
+                <td class="px-5 py-3.5 text-slate-400 whitespace-nowrap">{{ item.moderated_by.username|default:"—" }}</td>
+                <td class="px-5 py-3.5 text-slate-500 whitespace-nowrap" title="{{ item.moderated_at }}">
+                    {{ item.moderated_at|naturaltime }}
+                </td>
+                <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                    {% if item.status == 'published' %}
+                    {# снять с публикации = отклонить с причиной #}
+                    <details class="relative inline-block text-left">
+                        <summary class="list-none cursor-pointer text-xs text-red-400 hover:text-red-300">Снять с публикации</summary>
+                        <form method="post"
+                              action="{% url 'moderator:moderation_reject' item.pk %}"
+                              class="absolute right-0 z-10 mt-2 w-72 p-3 space-y-2 rounded-xl
+                                     bg-slate-800 border border-white/10 shadow-xl">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <div class="flex flex-wrap gap-1.5">
+                                {% for reason in reject_reasons %}
+                                <button type="button" data-reason="{{ reason }}"
+                                        class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-300">{{ reason }}</button>
+                                {% endfor %}
+                            </div>
+                            <textarea name="note" rows="2" required placeholder="Причина — её увидит автор"
+                                      class="w-full bg-slate-900/60 border border-white/10 rounded-lg px-3 py-2
+                                             text-sm text-slate-100 placeholder-slate-500 whitespace-normal
+                                             focus:outline-none focus:border-red-500"></textarea>
+                            <button type="submit"
+                                    class="w-full px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm">
+                                Снять с публикации
+                            </button>
+                        </form>
+                    </details>
+                    {% else %}
+                    <form method="post"
+                          action="{% url 'moderator:moderation_approve' item.pk %}" class="inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                        <button type="submit" class="text-xs text-emerald-400 hover:text-emerald-300">Опубликовать</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="text-center py-20 border border-dashed border-white/10 rounded-2xl">
+    <p class="text-slate-300 font-medium">Решений пока нет</p>
+</div>
+{% endif %}
+
+{% include "_pagination.html" with page=history %}
