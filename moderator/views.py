@@ -13,7 +13,7 @@ from django.views.decorators.http import require_POST
 
 from articles import moderator_stub
 from articles.emails import send_moderation_result
-from articles.models import Post, Category
+from articles.models import Post, Category, Comment
 
 
 # Create your views here.
@@ -176,6 +176,17 @@ def history_context(request):
         'reject_reasons': REJECT_REASONS,
     }
 
+def comments_context(request):
+    comments = (Comment.objects.select_related('user', 'post')
+                .annotate(likes_count=Count('likes',distinct=True),
+                          dislikes_count=Count('dislikes',distinct=True),)
+                .order_by('-dislikes_count', '-date_created')
+                )
+    return {
+        'comments': Paginator(comments, 10).get_page(request.GET.get('page')),
+    }
+
+
 
 
 
@@ -205,6 +216,7 @@ def moderator_dashboard(request):
     tab_context = {
         'queue':queue_context,
         'history':history_context,
+        'comments':comments_context,
     }.get(tab)
     if tab_context:
         context.update(tab_context(request))
@@ -259,3 +271,10 @@ def moderation_bulk(request):
     return _back(request)
 
 
+@user_passes_test(is_moderator, login_url='/users/sign_in')
+@require_POST
+def moderation_comment_delete(request,pk):
+    comment = get_object_or_404(Comment, pk=pk)
+    comment.delete()
+    messages.success(request, 'Комментарий удален')
+    return _back(request)

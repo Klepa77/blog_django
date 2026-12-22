@@ -15,6 +15,7 @@ from django.db.models import Q, F, Count
 from django.http import HttpResponse, JsonResponse, Http404
 from django.core.paginator import Paginator
 
+from moderator.views import is_moderator, _back
 from .emails import send_moderation_result
 from .utils import increment_views
 
@@ -284,5 +285,4 @@ def show_hidden_authors(request):
     hidden_authors = HiddenAuthor.objects.filter(user=request.user)
     return render(request, 'hidden_authors.html',
                   {'hidden_authors': hidden_authors}, )
-
 
