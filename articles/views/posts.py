@@ -1,26 +1,16 @@
-import datetime
-
-from django.contrib.auth.models import User
 from django.contrib import messages
-from django.db.models.functions import TruncDate
+
 from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.utils import timezone
-from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
 
-from articles import forms, moderator_stub
+from articles import forms
 from articles.models import *
-from django.db.models import Q, F, Count
-from django.http import HttpResponse, JsonResponse, Http404
+from django.db.models import F, Count
+from django.http import Http404
 from django.core.paginator import Paginator
-
-from moderator.views import is_moderator, _back
-from .emails import send_moderation_result
-from .utils import increment_views
+from ..utils import increment_views
 
 
-# Create your views here.
 @login_required(login_url='/users/sign_in')
 def home(request):
     page = request.GET.get('page')
@@ -165,34 +155,6 @@ def post_delete(request, pk):
     return redirect('articles:home')
 
 
-def comment_create(request, post_pk):
-    post_data = Post.objects.get(pk=post_pk)
-    body = request.POST.get('body')
-    parent_id = request.POST.get('parent')
-
-    if request.method == 'POST':
-        instance = Comment()
-        instance.user = request.user
-        instance.post = post_data
-        instance.body = body
-        if parent_id:
-            main_comment = Comment.objects.get(pk=parent_id)
-            instance.parent = main_comment
-        instance.save()
-    return redirect('articles:post', pk=post_pk)
-
-
-@login_required(login_url='/users/sign_in')
-def comment_delete(request, comment_pk):
-    comment = Comment.objects.get(pk=comment_pk)
-    if comment.user != request.user:
-        return redirect('users:forbidden')
-
-    if request.method == "POST":
-        comment.delete()
-    return redirect('articles:post', pk=comment.post.pk)
-
-
 def like(request, pk):
     article = Post.objects.get(pk=pk)
 
@@ -216,33 +178,6 @@ def dislike(request, pk):
     return redirect('articles:post', pk=pk)
 
 
-def comment_likes(request, pk):
-    comment = Comment.objects.get(pk=pk)
-    if request.user not in comment.likes.all():
-        comment.likes.add(request.user)
-        comment.dislikes.remove(request.user)
-    else:
-        comment.likes.remove(request.user)
-    return redirect('articles:post', pk=comment.post.pk)
-
-
-def comment_dislikes(request, pk):
-    comment = Comment.objects.get(pk=pk)
-    if request.user not in comment.dislikes.all():
-        comment.dislikes.add(request.user)
-        comment.likes.remove(request.user)
-    else:
-        comment.dislikes.remove(request.user)
-    return redirect('articles:post', pk=comment.post.pk)
-
-
-def fetch_tags(request):
-    search = request.GET.get('search')
-    tags = Tag.objects.filter(name__icontains=search)
-    tags = list(tags.values_list('name', flat=True)) if search else []
-    return JsonResponse({'tags': tags, 'count': len(tags)})
-
-
 def resolve_tags(raw: str) -> list[Tag]:
     names = [name.strip() for name in raw.split(",") if name.strip()]
     names = list(dict.fromkeys(names))  # убрать дубли, сохранив порядок
@@ -255,34 +190,3 @@ def resolve_tags(raw: str) -> list[Tag]:
         tag_objects.append(tag)
 
     return tag_objects
-
-
-@login_required(login_url='/users/sign_in')
-def favorite(request, pk):
-    article = Post.objects.get(pk=pk)
-    favorite_post, created = Favorite.objects.get_or_create(user=request.user,
-                                                            post=article)
-    if not created:
-        favorite_post.delete()
-
-    return redirect('articles:post', pk=pk)
-
-
-@login_required(login_url='/users/sign_in')
-def hide_this_author(request, pk, ):
-    author = get_object_or_404(User, id=pk)
-    if request.user == author:
-        return JsonResponse({'error': 'you cannot hide yourself'})
-    obj, created = HiddenAuthor.objects.get_or_create(author=author,
-                                                      user=request.user)
-    if not created:
-        obj.delete()
-    return redirect('articles:home')
-
-
-@login_required(login_url='/users/sign_in')
-def show_hidden_authors(request):
-    hidden_authors = HiddenAuthor.objects.filter(user=request.user)
-    return render(request, 'hidden_authors.html',
-                  {'hidden_authors': hidden_authors}, )
-
