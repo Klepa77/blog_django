@@ -1,0 +1,116 @@
+{% load humanize %}
+
+<form method="get" class="flex flex-col sm:flex-row gap-3 mb-5">
+    <input type="hidden" name="tab" value="users">
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Логин или email"
+           class="flex-1 bg-slate-800/60 border border-white/10 rounded-xl px-4 py-2.5 text-sm
+                  text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+    <select name="status" onchange="this.form.submit()"
+            class="bg-slate-800/60 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-slate-300
+                   focus:outline-none focus:border-indigo-500">
+        <option value="">Все</option>
+        <option value="trusted" {% if filters.status == 'trusted' %}selected{% endif %}>Доверенные</option>
+        <option value="blocked" {% if filters.status == 'blocked' %}selected{% endif %}>Заблокированные</option>
+        <option value="new" {% if filters.status == 'new' %}selected{% endif %}>Новые (7 дней)</option>
+    </select>
+</form>
+
+{% if users %}
+<div class="bg-slate-800/60 border border-white/[0.08] rounded-2xl">
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead>
+            <tr class="text-left text-xs text-slate-500 border-b border-white/[0.06]">
+                <th class="px-5 py-3 font-medium">Пользователь</th>
+                <th class="px-5 py-3 font-medium">На сайте</th>
+                <th class="px-5 py-3 font-medium text-right">Постов</th>
+                <th class="px-5 py-3 font-medium text-right">Отклонено</th>
+                <th class="px-5 py-3 font-medium">Статус</th>
+                <th class="px-5 py-3 font-medium"></th>
+            </tr>
+            </thead>
+            <tbody class="divide-y divide-white/[0.06]">
+            {% for u in users %}
+            <tr class="hover:bg-white/[0.02] {% if not u.is_active %}opacity-60{% endif %}">
+                <td class="px-5 py-3.5">
+                    <div class="flex items-center gap-3">
+                        {% if u.profile.avatar %}
+                        <img src="{{ u.profile.avatar.url }}" alt="" class="w-8 h-8 flex-shrink-0 rounded-full object-cover">
+                        {% else %}
+                        <div class="w-8 h-8 flex-shrink-0 rounded-full bg-indigo-500/20 text-indigo-400
+                                    flex items-center justify-center text-xs font-medium">
+                            {{ u.username|slice:":2"|upper }}
+                        </div>
+                        {% endif %}
+                        <div class="min-w-0">
+                            <a href="{% url 'articles:home' %}?author={{ u.pk }}"
+                               class="text-slate-200 hover:text-indigo-300 truncate block">{{ u.username }}</a>
+                            <p class="text-xs text-slate-500 truncate">{{ u.email|default:"без email" }}</p>
+                        </div>
+                    </div>
+                </td>
+                <td class="px-5 py-3.5 whitespace-nowrap">
+                    <p class="text-slate-300">с {{ u.date_joined|date:"j E Y" }}</p>
+                    <p class="text-xs text-slate-500">
+                        {% if u.last_login %}был {{ u.last_login|naturaltime }}{% else %}ещё не входил{% endif %}
+                    </p>
+                </td>
+                <td class="px-5 py-3.5 text-right text-slate-300">{{ u.posts_count }}</td>
+                <td class="px-5 py-3.5 text-right {% if u.rejected_count %}text-red-300{% else %}text-slate-500{% endif %}">
+                    {{ u.rejected_count }}
+                </td>
+                <td class="px-5 py-3.5 whitespace-nowrap">
+                    {% if u.is_staff %}
+                    <span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs">Модератор</span>
+                    {% elif not u.is_active %}
+                    <span class="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-300 text-xs">Заблокирован</span>
+                    {% elif u.profile.is_trusted %}
+                    <span class="px-2 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs">Доверенный</span>
+                    {% else %}
+                    <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-slate-400 text-xs">Обычный</span>
+                    {% endif %}
+                </td>
+                <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                    {% if not u.is_staff %}
+                    <div class="inline-flex items-center gap-3">
+                        {% if u.is_active %}
+                        <form method="post"
+                              action="{% url 'moderator:moderation_user_trust' u.pk %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="text-xs text-indigo-400 hover:text-indigo-300">
+                                {% if u.profile.is_trusted %}Снять доверие{% else %}Сделать доверенным{% endif %}
+                            </button>
+                        </form>
+                        {% endif %}
+                        <form method="post"
+                              action="{% url 'moderator:moderation_user_block' u.pk %}"
+                              {% if u.is_active %}onsubmit="return confirm('Заблокировать {{ u.username|escapejs }}? Он не сможет войти.')"{% endif %}>
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            {% if u.is_active %}
+                            <button type="submit" class="text-xs text-red-400 hover:text-red-300">Заблокировать</button>
+                            {% else %}
+                            <button type="submit" class="text-xs text-emerald-400 hover:text-emerald-300">Разблокировать</button>
+                            {% endif %}
+                        </form>
+                    </div>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="text-center py-20 border border-dashed border-white/10 rounded-2xl">
+    <p class="text-slate-300 font-medium">Никого не найдено</p>
+</div>
+{% endif %}
+
+{% include "_pagination.html" with page=users %}
+
+<p class="text-xs text-slate-500 mt-3">
+    Доверенный автор публикует посты без модерации. Заблокированный не может войти на сайт.
+</p>

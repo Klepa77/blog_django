@@ -24,6 +24,6 @@ class Profile(models.Model):
                                 related_name='profile')
     avatar = models.ImageField(blank=True, upload_to=avatar_upload_to)
     bio = models.TextField(blank=True, max_length=500)
-
+    is_trusted = models.BooleanField(default=False)
     def __str__(self):
         return self.user.username

@@ -6,7 +6,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.shortcuts import render, get_object_or_404, redirect
-from django.contrib.auth.decorators import  user_passes_test
+from django.contrib.auth.decorators import user_passes_test
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 from articles import moderator_stub
 from articles.emails import send_moderation_result
 from articles.models import Post, Category, Comment
+from users.models import Profile
 
 
 # Create your views here.
@@ -27,6 +28,7 @@ def _back(request):
         request.get_host()}):
         return redirect(next_url)
     return redirect('articles:moderation')
+
 
 @require_POST
 @user_passes_test(is_moderator, login_url='users:sign_in')
@@ -138,7 +140,7 @@ def _overview_context(moderator):
     }
 
 
-def queue_context(request):
+def _queue_context(request):
     q = request.GET.get('q', '').strip()
     category = request.GET.get('category', '')
     order = request.GET.get('order', '')
@@ -161,13 +163,14 @@ def queue_context(request):
         }
     }
 
-def history_context(request):
+
+def _history_context(request):
     status = request.GET.get('status', '')
     posts = (Post.objects.exclude(status=Post.Status.PENDING)
              .filter(moderated_at__isnull=False)
-             .select_related('moderated_by','author')
+             .select_related('moderated_by', 'author')
              .order_by('-moderated_at')
-            )
+             )
     if status in (Post.Status.PUBLISHED, Post.Status.REJECTED):
         posts = posts.filter(status=status)
     return {
@@ -176,19 +179,39 @@ def history_context(request):
         'reject_reasons': REJECT_REASONS,
     }
 
+
+def _users_context(request):
+    q = request.GET.get('q', '').strip()
+    status = request.GET.get('status', '')
+    users = (User.objects.select_related('profile')
+             .annotate(posts_count=Count('post', distinct=True),
+                       rejected_count=Count('post', distinct=True, filter=Q(
+                           post__status=Post.Status.REJECTED)))
+             .order_by('-date_joined'))
+    if q:
+        users = users.filter(Q(username__icontains=q) | Q(email__icontains=q))
+    if status == 'trusted':
+        users = users.filter(profile__is_trusted=True)
+    elif status == 'blocked':
+        users = users.filter(is_active=False)
+    elif status == 'new':
+        users = users.filter(date_joined__gte=timezone.now()
+                                              - datetime.timedelta(days=7))
+    return {
+        'users': Paginator(users, 10).get_page(request.GET.get('page')),
+        'filters': {'q': q, 'status': status}
+    }
+
+
 def comments_context(request):
     comments = (Comment.objects.select_related('user', 'post')
-                .annotate(likes_count=Count('likes',distinct=True),
-                          dislikes_count=Count('dislikes',distinct=True),)
+                .annotate(likes_count=Count('likes', distinct=True),
+                          dislikes_count=Count('dislikes', distinct=True), )
                 .order_by('-dislikes_count', '-date_created')
                 )
     return {
         'comments': Paginator(comments, 10).get_page(request.GET.get('page')),
     }
-
-
-
-
 
 
 def is_moderator(user):
@@ -214,9 +237,10 @@ def moderator_dashboard(request):
         'reports': reports
     })
     tab_context = {
-        'queue':queue_context,
-        'history':history_context,
-        'comments':comments_context,
+        'queue': _queue_context,
+        'history': _history_context,
+        'comments': comments_context,
+        'users': _users_context,
     }.get(tab)
     if tab_context:
         context.update(tab_context(request))
@@ -228,21 +252,23 @@ def moderator_dashboard(request):
     return render(request, 'dashboard.html', context)
 
 
-def publish(post_data,moderator):
-    post_data.status=Post.Status.PUBLISHED
+def publish(post_data, moderator):
+    post_data.status = Post.Status.PUBLISHED
     post_data.moderation_note = ''
-    post_data.moderated_by=moderator
+    post_data.moderated_by = moderator
     post_data.moderated_at = timezone.now()
-    post_data.save(update_fields=['moderation_note','status','moderated_by',
+    post_data.save(update_fields=['moderation_note', 'status', 'moderated_by',
                                   'moderated_at'])
 
-def reject(post_data,moderator,note):
-    post_data.status=Post.Status.REJECTED
+
+def reject(post_data, moderator, note):
+    post_data.status = Post.Status.REJECTED
     post_data.moderation_note = note
-    post_data.moderated_by=moderator
+    post_data.moderated_by = moderator
     post_data.moderated_at = timezone.now()
-    post_data.save(update_fields=['moderation_note','status','moderated_by',
+    post_data.save(update_fields=['moderation_note', 'status', 'moderated_by',
                                   'moderated_at'])
+
 
 def moderation_bulk(request):
     ids = request.POST.getlist('ids')
@@ -253,28 +279,55 @@ def moderation_bulk(request):
     if not posts:
         messages.error(request, 'Не выбрано ни одного поста')
         return _back(request)
-    if action == 'reject' and not note :
-        messages.error(request,'Укажите причину отклонения')
+    if action == 'reject' and not note:
+        messages.error(request, 'Укажите причину отклонения')
         return _back(request)
     if action not in ('approve', 'reject'):
         return _back(request)
 
     for post_data in posts:
         if action == 'approve':
-             publish(post_data,request.user)
+            publish(post_data, request.user)
         else:
-             reject(post_data,request.user,note)
+            reject(post_data, request.user, note)
         send_moderation_result(request, post_data)
 
-    done = 'Опубликовано'if action == 'approve' else 'Отклонено'
-    messages.success(request,f'{done}:{len(posts)}')
+    done = 'Опубликовано' if action == 'approve' else 'Отклонено'
+    messages.success(request, f'{done}:{len(posts)}')
     return _back(request)
 
 
 @user_passes_test(is_moderator, login_url='/users/sign_in')
 @require_POST
-def moderation_comment_delete(request,pk):
+def moderation_comment_delete(request, pk):
     comment = get_object_or_404(Comment, pk=pk)
     comment.delete()
     messages.success(request, 'Комментарий удален')
+    return _back(request)
+
+
+@user_passes_test(is_moderator, login_url='/users/sign_in')
+@require_POST
+def moderation_user_block(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    if target.is_staff or target == request.user:
+        messages.error(request, 'Модератора заблокировать нельзя')
+        return _back(request)
+    target.is_active = not target.is_active
+    target.save(update_fields=['is_active'])
+    messages.success(request, f"{target.username}:"
+                              f"{'разблокирован' if target.is_active else 'заблокирован'}")
+    return _back(request)
+
+
+@user_passes_test(is_moderator, login_url='/users/sign_in')
+@require_POST
+def moderation_user_trust(request, pk):
+    target = get_object_or_404(User, pk=pk)
+    profile, _ = Profile.objects.get_or_create(user=target)
+    profile.is_trusted = not profile.is_trusted
+    profile.save(update_fields=['is_trusted'])
+    messages.success(request, f"{target.username}:"
+                              f"{'Доверенный автор' if profile.is_trusted 
+                              else 'Доверие снято '}")
     return _back(request)
